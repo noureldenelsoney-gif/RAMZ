@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#faf6ee">
+<meta name="description" content="RAMZ — private, offline passport MRZ reader with ICAO checks, fraud signals and printed-data comparison.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/ramz.svg" type="image/svg+xml">
+<title>RAMZ — فحص جوازات السفر</title>
+<link rel="stylesheet" href="style.css?v=5">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img">
+          <defs><linearGradient id="ramzG" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#d7ecdd"/><stop offset=".55" stop-color="#dce9f7"/><stop offset="1" stop-color="#f6dbe3"/>
+          </linearGradient></defs>
+          <rect width="48" height="48" rx="15" fill="url(#ramzG)"/>
+          <path d="M16 34V14h8.2c4.3 0 7 2.4 7 6.1 0 2.7-1.4 4.7-4 5.6L32 34h-4.6l-4.2-7.4H20V34h-4Zm4-10.6h3.8c2.1 0 3.4-1.2 3.4-3.1 0-1.9-1.3-3-3.5-3H20v6.1Z" fill="#245c45"/>
+        </svg>
+      </span>
+      <div class="brand-copy">
+        <span class="brand-name">RAMZ <span class="brand-ar" lang="ar" dir="rtl">رمز</span></span>
+        <span class="brand-tagline" data-i18n="brand.tagline">فحص سطور MRZ وكشف التلاعب</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="install-app" class="btn btn-quiet btn-sm" hidden data-i18n="install">ثبّت التطبيق</button>
+      <div class="lang-switch" role="group" data-i18n-aria="lang.label" aria-label="Language">
+        <button type="button" data-lang="ar" class="active" aria-pressed="true">ع</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </div>
+  <div class="offline-row">
+    <div class="shell">
+      <p id="offline-status" class="offline-pill" role="status" data-i18n="offline.preparing">جاري تجهيز ملفات القراءة للعمل بدون إنترنت…</p>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="shell">
+  <section class="hero">
+    <p class="eyebrow" data-i18n="hero.eyebrow">خصوصية · بدون إنترنت · ICAO Doc 9303</p>
+    <h1 data-i18n="hero.title">اقرأ الـ MRZ. وتحقق من الحكاية.</h1>
+    <p class="hero-sub" data-i18n="hero.sub">قارئ MRZ محلي للجوازات مع فحوصات ICAO ومؤشرات التلاعب ومقارنة البيانات المطبوعة. صورتك ما بتسيبش جهازك.</p>
+    <div class="chips">
+      <span class="chip chip-green"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2 3.5 4.6v4.7c0 3.9 2.7 7.3 6.5 8.7 3.8-1.4 6.5-4.8 6.5-8.7V4.6L10 2Zm3.2 6.4-4 4.1-2.4-2.4 1.2-1.2 1.2 1.2 2.8-2.9 1.2 1.2Z" fill="currentColor"/></svg><span data-i18n="footer.privacy">الصورة على جهازك · مفيش رفع · مفيش تخزين</span></span>
+      <span class="chip chip-blue"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h9l3 3v11H4V3Zm2 2v10h8V7h-2V5H6Zm2 4h4v1.6H8V9Zm0 3h4v1.6H8V12Z" fill="currentColor"/></svg><span>ICAO Doc 9303</span></span>
+      <span class="chip chip-pink"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 12.2 7l5 .7-3.6 3.5.9 5-4.5-2.4L5.5 16l.9-5L2.8 7.7l5-.7L10 2.5Z" fill="currentColor"/></svg><span>0–100</span></span>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="RAMZ sections">
+    <button class="tab active" data-tab="scan" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n="nav.scan">صورة الجواز</span>
+    </button>
+    <button class="tab" data-tab="manual" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4V6Zm3 3h10M7 12h4M13 12h4M7 15h4M13 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n="nav.manual">كتابة يدوية</span>
+    </button>
+    <button class="tab" data-tab="about" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9m7 10V5m7 14v-7M3 21h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n="nav.about">الدقة والطريقة</span>
+    </button>
+  </nav>
+
+  <section id="tab-scan" class="panel active" role="tabpanel">
+    <div class="card scan-card">
+      <div class="scan-head">
+        <div>
+          <h2 data-i18n="scan.title">صوّر صفحة البيانات</h2>
+          <p class="muted" data-i18n="scan.desc">صوّر سطري الـ MRZ اللي تحت الصفحة، أو اسحب صورة. خليهم مستقيمين وفي إضاءة كويسة.</p>
+        </div>
+        <span class="step-badge">01</span>
+      </div>
+      <div class="drop" id="drop">
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M6 9a2 2 0 0 1 2-2h3l1.6-2h6.8L21 7h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9Z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="16" cy="16" r="4.6" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+        </span>
+        <div class="drop-copy">
+          <b data-i18n="scan.drop">أو اسحب الصورة هنا</b>
+          <small data-i18n="scan.formats">JPG أو PNG أو HEIC · المعالجة على جهازك</small>
+        </div>
+        <div class="pick">
+          <label class="btn btn-primary">
+            <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.4-2h5.2L16 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm8 1.8a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4Z" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+            <span data-i18n="scan.camera">صوّر بالكاميرا</span>
+          </label>
+          <label class="btn btn-soft">
+            <input type="file" id="file" accept="image/*" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span data-i18n="scan.upload">اختار صورة</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="viz-settings">
+        <label class="field-label" for="viz-language" data-i18n="scan.vizLabel">لغة البيانات المطبوعة</label>
+        <select id="viz-language" class="select">
+          <option value="eng">English</option>
+          <option value="ara">العربية + English</option>
+          <option value="fra">Français + English</option>
+          <option value="spa">Español + English</option>
+          <option value="deu">Deutsch + English</option>
+        </select>
+        <p class="hint" data-i18n="scan.vizHint">بتُستخدم بس لمقارنة البيانات المطبوعة بالـ MRZ. جرّب English الأول للجوازات ثنائية اللغة.</p>
+      </div>
+
+      <div id="imgbox" class="imgbox hidden"><img id="preview" alt="" data-i18n-aria="scan.preview"></div>
+      <div id="ocrstatus" class="status hidden" role="status" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section id="tab-manual" class="panel" role="tabpanel">
+    <div class="card">
+      <div class="scan-head">
+        <div>
+          <h2 data-i18n="manual.title">جرّب عينة</h2>
+          <p class="muted" data-i18n="manual.desc">دوس على عينة تملأ السطرين، أو اكتبهم بنفسك. العينات المتلاعب فيها لازم تتعلّم.</p>
+        </div>
+        <span class="step-badge">02</span>
+      </div>
+      <div class="samples" id="samples"></div>
+    </div>
+  </section>
+
+  <section id="tab-about" class="panel" role="tabpanel">
+    <div class="card">
+      <h2 data-i18n="about.howTitle">RAMZ بيشتغل إزاي؟</h2>
+      <ol class="steps">
+        <li><span class="step-num">1</span><div><b data-i18n="about.step1Title">بيقرا الصورة على جهازك</b><p data-i18n="about.step1">شبكة عصبية LSTM متدربة على خط OCR-B بتاع الجوازات، بتشتغل جوه المتصفح. بتجرب كذا معالجة للصورة وتختار القراءة اللي أرقام التحقق فيها بتعدّي. الصورة مابتتبعتش ومابتتحفظش.</p></div></li>
+        <li><span class="step-num">2</span><div><b data-i18n="about.step2Title">بيصحّح أخطاء القراءة</b><p data-i18n="about.step2">الحروف اللي بتتلخبط (O/0، I/1، S/5، B/8) بتتصلّح حسب نوع الخانة. الحرف اللي القراءات بتختلف عليه بيتعلّم كحرف مش مؤكد.</p></div></li>
+        <li><span class="step-num">3</span><div><b data-i18n="about.step3Title">بيشتغل فحوصات ICAO</b><p data-i18n="about.step3">أكتر من 20 فحص حسب ICAO Doc 9303: أرقام التحقق الخمسة، صحة التواريخ، الصلاحية، العمر، الجنس، أكواد الدول، صيغة الاسم، وشكل رقم الجواز حسب الدولة.</p></div></li>
+        <li><span class="step-num">4</span><div><b data-i18n="about.step4Title">بيحسب درجة الاشتباه</b><p data-i18n="about.step4">درجة من 100 بأوزان حسب خطورة كل فحص، مع تقرير بيشرح كل نتيجة وبيعلّم مكان الحرف بالظبط.</p></div></li>
+        <li><span class="step-num">5</span><div><b data-i18n="about.step5Title">بيفرّق بين غلطة القراءة والتزوير</b><p data-i18n="about.step5">لو الفحص فشل عند حرف القراءة فيه مش مؤكدة، بيقول «راجع الحرف» بدل ما يتهم الجواز.</p></div></li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="about.accuracyTitle">الدقة المقاسة</h2>
+      <p class="muted" data-i18n="about.accuracyDesc">اتقاست على صور متولّدة بخط OCR-B الحقيقي بتاع الجوازات، ومعاها ميل وغباش وظل وضوضاء وضغط زي صور الموبايل.</p>
+      <div class="metrics">
+        <div class="metric metric-green"><span class="metric-value" data-i18n="about.metric1v">99.7%</span><span class="metric-label" data-i18n="about.metric1">دقة قراءة الحروف</span></div>
+        <div class="metric metric-blue"><span class="metric-value" data-i18n="about.metric2v">29 / 30</span><span class="metric-label" data-i18n="about.metric2">جوازات سليمة ماطلعتش «مشبوه»</span></div>
+        <div class="metric metric-pink"><span class="metric-value" data-i18n="about.metric3v">48 / 48</span><span class="metric-label" data-i18n="about.metric3">جوازات مزورة متصورة واتكشفت</span></div>
+      </div>
+      <p class="muted small" data-i18n="about.methodology">الطريقة: الصورة بتتقري كذا مرة بمعالجات مختلفة. الحرف اللي القراءات بتختلف عليه بيتعامل على إنه «غلطة قراءة محتملة»، أما الرقم المطبوع اللي كل القراءات متفقة عليه وأرقام التحقق بتاعته غلط، فبيتعامل على إنه اشتباه تزوير. والفحص الفاشل مابيتحسبش «غلطة قراءة» إلا لو قراية واحدة على الأقل عدّته.</p>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="about.evalTitle">القياس على بيانات مولّدة</h2>
+      <p class="muted" data-i18n="about.evalDesc">مفيش داتا حقيقية لجوازات مزورة متاحة (بيانات سرية)، فعملنا مولّد بيطلع جوازات وهمية بأرقام تحقق صحيحة 100%، وبعدين بيتلاعب فيها بأنواع مختلفة، ونقيس النظام عليها.</p>
+      <div id="stats" class="stats" data-i18n="stats.loading">جاري التحميل…</div>
+    </div>
+
+    <div class="card card-pink">
+      <h2 data-i18n="about.limitsTitle">حدود النظام (بأمانة)</h2>
+      <ul class="limits">
+        <li data-i18n="about.limit1">السطر الأول (الاسم والدولة) والجنسية مش داخلين في حسبة أرقام التحقق حسب المعيار الدولي، فتغييرهم مابيتكشفش من الـ MRZ لوحده.</li>
+        <li data-i18n="about.limit2">المزوّر المحترف اللي بيعيد حساب أرقام التحقق مش هيتكشف من الـ MRZ. الحل في المرحلة الجاية: مقارنة الـ MRZ بالبيانات المطبوعة في الصفحة، وقراءة الشريحة الإلكترونية (NFC).</li>
+        <li data-i18n="about.limit3">علشان كده النتيجة «مؤشر اشتباه» مش حكم نهائي.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2 data-i18n="about.privacyTitle">الخصوصية أولاً</h2>
+      <ul class="privacy-list">
+        <li><span class="dot dot-green"></span><span data-i18n="about.privacy1">الصور بتتقري جوه المتصفح ومابتتبعتش ومابتتحفظش.</span></li>
+        <li><span class="dot dot-blue"></span><span data-i18n="about.privacy2">موديلات القراءة بتتخزن على جهازك للعمل بدون إنترنت.</span></li>
+        <li><span class="dot dot-pink"></span><span data-i18n="about.privacy3">مفيش بيانات جواز بتسيب الصفحة. التقرير بيتنزّل بس لما تطلبه.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="editor" class="card editor">
+    <div class="editor-head">
+      <h2 data-i18n="editor.title">سطور الـ MRZ</h2>
+      <p class="muted small" data-i18n="editor.hint">44 حرف لكل سطر بالظبط. الحقول بتتعلّم بعد الفحص.</p>
+    </div>
+    <label class="mrz-label" for="l1"><span data-i18n="editor.line1">السطر الأول</span><span class="count" id="c1">0/44</span></label>
+    <input id="l1" class="mrz" spellcheck="false" autocomplete="off" autocapitalize="characters" dir="ltr" placeholder="P<EGYHASSAN<<AHMED<<<<<<<<<<<<<<<<<<<<<<<<<<">
+    <label class="mrz-label" for="l2"><span data-i18n="editor.line2">السطر التاني</span><span class="count" id="c2">0/44</span></label>
+    <input id="l2" class="mrz" spellcheck="false" autocomplete="off" autocapitalize="characters" dir="ltr" placeholder="A123456784EGY9001014M3001018<<<<<<<<<<<<<<02">
+    <p class="hint" id="confhint" aria-live="polite"></p>
+    <p class="hint" id="editorMsg" aria-live="polite"></p>
+    <button id="go" class="btn btn-primary btn-block" data-i18n="editor.check">افحص</button>
+  </section>
+
+  <section id="result" class="hidden" aria-live="polite"></section>
+</main>
+
+<footer class="foot">
+  <div class="shell">
+    <p><span class="foot-lock" aria-hidden="true">●</span> <span data-i18n="footer.privacy">الصورة على جهازك · مفيش رفع · مفيش تخزين</span></p>
+    <p class="foot-small" data-i18n="footer.disclaimer">مؤشر اشتباه مش حكم قانوني.</p>
+  </div>
+</footer>
+
+<script src="engine.js?v=5" defer></script>
+<script src="viz.js?v=5" defer></script>
+<script src="i18n.js?v=5" defer></script>
+<script src="ocr.js?v=5" defer></script>
+<script src="app.js?v=5" defer></script>
+<script src="pwa.js?v=5" defer></script>
+</body>
+</html>

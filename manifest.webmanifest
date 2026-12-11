@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "RAMZ — Passport MRZ Check",
+  "short_name": "RAMZ",
+  "description": "Private, offline passport MRZ reader with ICAO checks, fraud signals and printed-data comparison.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#faf6ee",
+  "background_color": "#faf6ee",
+  "categories": ["utilities", "productivity", "security"],
+  "icons": [
+    {"src": "icons/ramz.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "icons/ramz-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/ramz-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
