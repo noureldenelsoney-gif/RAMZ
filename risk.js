@@ -13,10 +13,6 @@
     return "high";
   }
 
-  // VIZ field -> engine checks that already cover the same value. The
-  // composite check digit is deliberately absent: it is a catch-all, so
-  // discounting every VIZ field when it fails would hide a fresh field edit
-  // whose own check digit is still valid.
   const RELATED = {
     passport_no: ["CD_PASSPORT", "CT_PASSPORT_FMT"],
     dob: ["CD_DOB", "LG_DOB_VALID", "LG_DOB_FUTURE", "LG_AGE"],
@@ -34,9 +30,6 @@
   const VIZ_BASE = { high: 14, medium: 9, low: 5 };
   const VIZ_REVIEW = { high: 2, medium: 2, low: 1 };
 
-  // Only failed checks count as MRZ evidence for a field. A "warn" (expired,
-  // recently issued, age band …) says nothing about whether the printed value
-  // matches the MRZ, so it must not discount a VIZ mismatch.
   function failedIds(report) {
     return new Set(
       (report?.checks || [])
@@ -55,8 +48,6 @@
 
     for (const row of vizRows || []) {
       if (!row || row.status === "match" || row.status === "unread" || row.status === "info") continue;
-      // Surname / given-name rows only split the full-name row; counting both
-      // would charge one printed difference twice.
       if (row.detail) continue;
       const related = RELATED[row.key] || [];
       const overlaps = related.some((id) => failed.has(id));
@@ -138,15 +129,17 @@
 
     let score = Math.max(0, Math.min(100, Math.round(base + vizPoints + visualPoints + ocrPoints)));
 
-    // A reliable printed-vs-MRZ mismatch means at least "suspicious": the
-    // score starts at 40 and grows with the number / severity of mismatches.
-    if (warnings.some((w) => w.layer === "viz" && w.code.startsWith("mismatch."))) {
-      const floor = Math.min(69, Math.round(40 + vizPoints));
-      if (score < floor) {
-        vizPoints = Math.round((vizPoints + floor - score) * 10) / 10;
-        score = floor;
-      }
+    // A reliable VIZ-vs-MRZ mismatch or a detected visual-manipulation
+    // signal must always produce at least a suspicious verdict, even when
+    // the MRZ itself is valid. OCR-only review warnings do not trigger this.
+    const hasVizMismatch = warnings.some(
+      (w) => w.layer === "viz" && w.code.startsWith("mismatch.")
+    );
+    const hasVisualManipulation = warnings.some((w) => w.layer === "visual");
+    if (hasVizMismatch || hasVisualManipulation) {
+      score = Math.max(score, 70);
     }
+
     const mrzFails = (report?.checks || []).filter((c) => c.status === "fail").length;
     const mrzReads = (report?.checks || []).filter((c) => c.status === "read_error").length;
 
