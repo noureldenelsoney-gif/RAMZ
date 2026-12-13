@@ -1,3 +1,4 @@
+
 "use strict";
 /* RAMZ — visual manipulation signals.
    Measures the uploaded image locally: sharpness, exposure, compression
@@ -20,10 +21,12 @@
     const m = a.length >> 1;
     return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
   }
+
   function mad(values, center) {
     const m = center == null ? median(values) : center;
     return median(values.map((v) => Math.abs(v - m))) || 0;
   }
+
   function robustZ(value, values, m, d) {
     const center = m == null ? median(values) : m;
     const spread = d == null ? mad(values, center) : d;
@@ -268,18 +271,26 @@
     metrics.baselineShift = round(baselineOutliers, 0);
     metrics.spacingVariation = round(spacingRows ? spacingOutliers / Math.max(1, spacingRows) : 0, 2);
 
+    // Increased weight for inconsistent font height.
+    // This is a strong manipulation indicator, but not standalone proof.
     if (heightOutliers >= 2 && worstHeight > 0.5) {
       signals.push({
-        id: "fontInconsistent", type: "manipulation", severity: "low", points: 4,
-        view: "visual", metrics: { ratio: round(worstHeight * 100, 1), count: heightOutliers }
+        id: "fontInconsistent",
+        type: "manipulation",
+        severity: "high",
+        points: 20,
+        view: "visual",
+        metrics: { ratio: round(worstHeight * 100, 1), count: heightOutliers }
       });
     }
+
     if (baselineOutliers >= 3 && worstBaseline > 0.5) {
       signals.push({
         id: "baselineShift", type: "manipulation", severity: "low", points: 3,
         view: "visual", metrics: { count: baselineOutliers, ratio: round(worstBaseline * 100, 1) }
       });
     }
+
     if (spacingOutliers >= 3 && worstSpacing > 0.9) {
       signals.push({
         id: "spacingIrregular", type: "manipulation", severity: "low", points: 3,
