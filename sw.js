@@ -1,11 +1,13 @@
 "use strict";
 const prefix = "ramz-offline-" + new URL(self.registration.scope).pathname + "-";
-const version = prefix + "20261211-5";
+const version = prefix + "20261213-9";
 const url = (path) => new URL(path, self.registration.scope).href;
 const assets = [
-  "./", "index.html", "style.css?v=5", "engine.js?v=5", "viz.js?v=5", "i18n.js?v=5",
-  "ocr.js?v=5", "app.js?v=5", "pwa.js?v=5", "eval_results.json",
-  "manifest.webmanifest", "icons/ramz.svg", "icons/ramz-192.png", "icons/ramz-512.png",
+  "./", "index.html", "style.css?v=9", "engine.js?v=9", "viz.js?v=9",
+  "visual.js?v=9", "risk.js?v=9", "i18n.js?v=9", "ocr.js?v=9",
+  "app.js?v=9", "pwa.js?v=9", "eval_results.json",
+  "manifest.webmanifest", "icons/ramz-logo.jpeg",
+  "icons/ramz-192.png", "icons/ramz-512.png",
   "vendor/tesseract/tesseract.min.js", "vendor/tesseract/worker.min.js",
   "vendor/tesseract/tesseract-core-lstm.wasm.js",
   "tessdata/mrz.traineddata",

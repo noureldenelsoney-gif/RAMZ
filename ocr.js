@@ -294,15 +294,34 @@
     }
     const w = await vizWorker;
     const height = img.naturalHeight || img.height, width = img.naturalWidth || img.width;
-    const ratio = band ? Math.min(1, (band.y + band.h * 0.18) / height) : 1;
-    if (ratio < 0.12) return {};
+    // VIZ is normally above the MRZ, but crops, rotated photos and page spreads
+    // can put the MRZ band at the top (or make the detected band unusable).
+    // In those cases read the whole page instead of declaring the VIZ unread.
+    let ratio = band ? Math.min(1, (band.y + band.h * 0.18) / height) : 1;
+    if (!(ratio > 0.15)) ratio = 1;
     const results = [];
-    for (const pixels of [1600,2200]) {
-      const image = toCanvas(img, 0, ratio, Math.min(pixels, Math.max(1200, width * 2)));
+    let layout = null;
+    const targetWidth = (px) => Math.min(px, Math.max(1200, width * 3));
+    for (const pixels of [1600, 2200]) {
+      await w.setParameters({ tessedit_pageseg_mode: "11" });
+      const image = toCanvas(img, 0, ratio, targetWidth(pixels));
       const { data } = await w.recognize(image, {}, { blocks: true, text: true });
       results.push(KashefVIZ.extract(data));
+      layout = data;
     }
-    return KashefVIZ.combine(results);
+    // Sparse-text mode (11) is best for normal passport pages, but heavily
+    // skewed or phone-photographed pages can lose whole columns. If the core
+    // fields are still missing, try the general layout mode (6) as well.
+    let merged = KashefVIZ.combine(results);
+    const core = ["full_name", "passport_no", "dob", "expiry", "nationality"];
+    if (core.filter((key) => merged?.[key]?.raw).length < 3) {
+      await w.setParameters({ tessedit_pageseg_mode: "6" });
+      const image = toCanvas(img, 0, ratio, targetWidth(2200));
+      const { data } = await w.recognize(image, {}, { blocks: true, text: true });
+      results.push(KashefVIZ.extract(data));
+      merged = KashefVIZ.combine(results);
+    }
+    return { fields: merged, layout };
   }
   G.MRZOCR = { read, readVIZ, getWorker, _locate: locate, _crop: cropRot };
 })(window);

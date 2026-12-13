@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const state = document.querySelector("#offline-status");
-  const button = document.querySelector("#install-app");
+  const buttons = [...document.querySelectorAll("#install-app, #install-app-settings")];
   const t = (key) => (window.RAMZi18n ? RAMZi18n.t(key) : key);
   let prompt = null;
   let mode = { key: "offline.preparing", cls: "" };
@@ -23,14 +23,18 @@
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     prompt = event;
-    if (button) button.hidden = false;
+    buttons.forEach((b) => { b.hidden = false; });
   });
-  if (button) button.addEventListener("click", async () => {
+  buttons.forEach((button) => button.addEventListener("click", async () => {
     if (!prompt) return;
-    const current = prompt; prompt = null; button.hidden = true;
+    const current = prompt;
+    prompt = null;
+    buttons.forEach((b) => { b.hidden = true; });
     await current.prompt();
+  }));
+  window.addEventListener("appinstalled", () => {
+    buttons.forEach((b) => { b.hidden = true; });
   });
-  window.addEventListener("appinstalled", () => { if (button) button.hidden = true; });
 
   navigator.serviceWorker.register("./sw.js").then((reg) => {
     const ready = () => setMode("offline.ready");
