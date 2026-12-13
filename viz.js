@@ -752,3 +752,236 @@
         }
       }
        
+      const conflict = ordered.some((v) => {
+        if (!v.canonical || !best.canonical || v.canonical === best.canonical) return false;
+        if (v.confidence == null || v.confidence < 65) return false;
+        if (type === "name") {
+          if (v.canonical.includes(best.canonical) || best.canonical.includes(v.canonical)) return false;
+        }
+        return true;
+      });
+      result[key] = { ...best, conflict };
+    }
+    return result;
+  }
+  const SEVERITY = {
+    passport_no: "high", dob: "high", expiry: "high", full_name: "medium",
+    surname: "medium", given_names: "medium", nationality: "medium", sex: "low",
+    personal_no: "medium", issuer: "medium", doc_type: "low",
+    issue_date: "low", place_of_birth: "low", place_of_issue: "low", authority: "low"
+  };
+
+  function dateDigitDiff(a, b) {
+    if (!a || !b || a.length !== b.length) return 99;
+    let n = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++;
+    return n;
+  }
+
+  /* One field, one verdict.
+     match    - equivalent after normalisation
+     mismatch - a reliable reading that differs from the MRZ
+     review   - the difference may be OCR noise, a spelling variant or an
+                uncertain MRZ; a person should look at it
+     unread   - nothing usable on the printed page for this field
+     info     - the printed value has no MRZ counterpart, or the MRZ side is empty
+     "Reliable" means the OCR confidence is a measured value above a threshold;
+     an unknown confidence is never treated as reliable. */
+  function decide(key, viz, mrz, opts) {
+    const type = TYPE[key] || "text";
+    const hasMrz = mrz != null && String(mrz).trim() !== "";
+    if (!viz || !viz.raw) return { status: "unread", reason: hasMrz || VIZ_ONLY.has(key) ? "notDetected" : "absent" };
+    if (VIZ_ONLY.has(key)) return { status: "info", reason: "noMrz" };
+    if (!hasMrz) return { status: "info", reason: "mrzEmpty" };
+    const conf = realConfidence(viz.confidence);
+    const sure = (n) => conf != null && conf >= n;
+    if (viz.conflict) return { status: "review", reason: "low" };
+
+    if (type === "date") {
+      const candidates = dateCandidates(viz.raw);
+      const target = norm(mrz, "date");
+      if (target && candidates.includes(target)) return { status: "match", reason: "equal" };
+      if (!candidates.length) return { status: "review", reason: "low" };
+      if (!sure(55)) return { status: "review", reason: "low" };
+      if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+      if (!sure(STRICT.date) && candidates.some((c) => dateDigitDiff(c, target) <= 1)) return { status: "review", reason: "ocr" };
+      return { status: "mismatch", reason: "different" };
+    }
+    if (type === "sex") {
+      const left = sexCode(viz.raw), right = sexCode(mrz) || String(mrz || "").toUpperCase();
+      if (left && right && left === right) return { status: "match", reason: "equal" };
+      if (!left) return { status: "review", reason: "low" };
+      if (!sure(55)) return { status: "review", reason: "low" };
+      if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+      return { status: "mismatch", reason: "different" };
+    }
+    if (type === "nationality") {
+      const code = nationalityCode(viz.raw);
+      const want = canonCountry(mrz);
+      if (code && canonCountry(code) === want) return { status: "match", reason: "equal" };
+      if (code && sure(75) && !opts.uncertainMRZ) return { status: "mismatch", reason: "different" };
+      if (!code) {
+        const left = norm(viz.raw, "text") || "";
+        if (left && want && (left.includes(want) || want.includes(left))) return { status: "match", reason: "equal" };
+        return { status: "review", reason: "nationality" };
+      }
+      return { status: "review", reason: opts.uncertainMRZ ? "mrzUncertain" : "nationality" };
+    }
+    if (type === "doctype") {
+      const left = docTypeCode(viz.raw), right = String(mrz).trim().toUpperCase().slice(0, 1);
+      if (!left) return { status: "review", reason: "low" };
+      if (left === right) return { status: "match", reason: "equal" };
+      if (!sure(70)) return { status: "review", reason: "low" };
+      if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+      return { status: "mismatch", reason: "different" };
+    }
+    if (type === "number" || type === "id") {
+      const left = norm(viz.raw, type), right = norm(mrz, type);
+      if (left && right && left === right) return { status: "match", reason: "equal" };
+      if (!left) return { status: "review", reason: "low" };
+      if (!right) return { status: "info", reason: "mrzEmpty" };
+      if (confusionOnly(left, right)) {
+        return sure(STRICT.confusion) && !opts.uncertainMRZ
+          ? { status: "mismatch", reason: "different" }
+          : { status: "review", reason: "ocr" };
+      }
+      if (!sure(70)) return { status: "review", reason: "low" };
+      if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+      if (editDistance(left, right) <= 1 && !sure(STRICT.number)) return { status: "review", reason: "ocr" };
+      return { status: "mismatch", reason: "different" };
+    }
+    if (type === "name") {
+      if (scriptOf(viz.raw) !== "latin" && scriptOf(mrz) === "latin") return { status: "review", reason: "script" };
+      if (tokensEqual(viz.raw, mrz)) return { status: "match", reason: "equal" };
+      if (spacingOnly(viz.raw, mrz)) return { status: "review", reason: "near" };
+      const kind = subsetKind(viz.raw, mrz);
+      if (kind === "missing") return { status: "review", reason: "near" };
+      if (kind === "extra") {
+        if (opts.nameTruncated || !sure(75)) return { status: "review", reason: opts.nameTruncated ? "near" : "low" };
+        if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+        return { status: "mismatch", reason: "different" };
+      }
+      const pair = bestPair(viz.raw, mrz);
+      if (pair && pair.total <= 2 && pair.confusableOnly) {
+        return sure(STRICT.confusion) && !opts.uncertainMRZ
+          ? { status: "mismatch", reason: "different" }
+          : { status: "review", reason: "ocr" };
+      }
+      if (pair && pair.total <= 1) {
+        return sure(STRICT.edit) && !opts.uncertainMRZ
+          ? { status: "mismatch", reason: "different" }
+          : { status: "review", reason: "ocr" };
+      }
+      if (!sure(60)) return { status: "review", reason: "low" };
+      if (opts.uncertainMRZ) return { status: "review", reason: "mrzUncertain" };
+      return { status: "mismatch", reason: "different" };
+    }
+    return { status: "info", reason: "noMrz" };
+  }
+
+  function decodeMRZ(report) {
+    const lines = report?.lines || [];
+    const l1 = String(lines[0] || ""), l2 = String(lines[1] || "");
+    const f = report?.fields || {};
+    const clean = (v) => String(v == null ? "" : v).replace(/</g, " ").replace(/\s+/g, " ").trim();
+    const nameField = l1.slice(5, 44);
+    const sexChar = l2[20] || "";
+    return {
+      doc_type: l1[0] && l1[0] !== "<" ? l1[0] : "",
+      doc_subtype: l1[1] && l1[1] !== "<" ? l1[1] : "",
+      issuer: f.issuer != null ? f.issuer : clean(l1.slice(2, 5)).replace(/ /g, ""),
+      surname: f.surname != null ? f.surname : clean(nameField.split("<<")[0]),
+      given_names: f.given_names != null ? f.given_names : clean(nameField.split("<<").slice(1).join(" ")),
+      passport_no: f.passport_no != null ? f.passport_no : clean(l2.slice(0, 9)).replace(/ /g, ""),
+      nationality: f.nationality != null ? f.nationality : clean(l2.slice(10, 13)).replace(/ /g, ""),
+      dob: f.dob || "",
+      sex: sexChar === "M" || sexChar === "F" || sexChar === "X" ? sexChar : "",
+      expiry: f.expiry || "",
+      personal_no: f.personal_no != null ? f.personal_no : clean(l2.slice(28, 42)).replace(/ /g, ""),
+      nameTruncated: nameField.length >= 39 && nameField[38] !== "<" && /[A-Z]/.test(nameField[38] || "")
+    };
+  }
+
+  function compare(readings, fields, options) {
+    const opts = typeof options === "boolean" ? { uncertainMRZ: options } : (options || {});
+    const decoded = decodeMRZ({ lines: opts.lines || [], fields });
+    const sex = opts.sexCode || decoded.sex || (fields?.sex === "ذكر" ? "M" : fields?.sex === "أنثى" ? "F" : "");
+    const decideOpts = { ...opts, nameTruncated: !!(opts.nameTruncated ?? decoded.nameTruncated) };
+    const mrz = {
+      full_name: [decoded.given_names, decoded.surname].filter(Boolean).join(" "),
+      surname: decoded.surname || "",
+      given_names: decoded.given_names || "",
+      passport_no: decoded.passport_no || "",
+      personal_no: decoded.personal_no || "",
+      doc_type: decoded.doc_type || "",
+      issuer: decoded.issuer || "",
+      nationality: decoded.nationality || "",
+      dob: decoded.dob || "",
+      sex,
+      expiry: decoded.expiry || ""
+    };
+    let vizName = readings?.full_name;
+    let derived = false;
+    if (!vizName && (readings?.surname || readings?.given_names)) {
+      const parts = [readings?.given_names, readings?.surname].filter(Boolean);
+      vizName = {
+        raw: parts.map((x) => x.raw).join(" "),
+        confidence: minConfidence(parts.map((x) => x.confidence)),
+        canonical: norm(parts.map((x) => x.raw).join(" "), "name"),
+        conflict: parts.some((x) => x.conflict)
+      };
+      derived = true;
+    }
+    const rows = [];
+    for (const def of ROW_DEFS) {
+      const key = def.key;
+      const viz = key === "full_name" ? vizName : readings?.[key];
+      const detected = !!viz?.raw;
+      const target = mrz[key] || "";
+      const hasMrz = !!String(target).trim();
+      if (def.detail && !detected) continue;
+      if (!def.core && !def.detail && !detected && !hasMrz) continue;
+      const state = decide(key, viz, target, decideOpts);
+      const mrzOnly = !VIZ_ONLY.has(key);
+      let source = "none";
+      if (detected && mrzOnly && hasMrz) source = "both";
+      else if (detected) source = "viz";
+      else if (hasMrz && mrzOnly) source = "mrz";
+      const type = TYPE[key] || "text";
+      let vizNormalized = "";
+      if (detected) {
+        if (type === "date") vizNormalized = dateCandidates(viz.raw)[0] || "";
+        else if (type === "sex") vizNormalized = sexCode(viz.raw) || "";
+        else if (type === "nationality") vizNormalized = nationalityCode(viz.raw) || "";
+        else if (type === "doctype") vizNormalized = docTypeCode(viz.raw) || "";
+      }
+      rows.push({
+        key,
+        label: SPEC.find(([k]) => k === key)?.[1] || key,
+        viz: viz?.raw || "",
+        vizCanonical: viz?.canonical || null,
+        vizNormalized: vizNormalized && vizNormalized !== viz.raw ? vizNormalized : "",
+        mrz: target,
+        confidence: detected ? realConfidence(viz.confidence) : null,
+        detected,
+        status: state.status,
+        reason: state.reason,
+        severity: SEVERITY[key] || "low",
+        mrzAvailable: mrzOnly,
+        mrzPresent: hasMrz && mrzOnly,
+        source,
+        detail: !!def.detail,
+        derivedFromParts: key === "full_name" && derived,
+        conflict: !!viz?.conflict
+      });
+    }
+    return rows;
+  }
+
+  G.KashefVIZ = {
+    extract, compare, combine, decodeMRZ, norm, dateCandidates, nationalityCode, sexCode,
+    docTypeCode, canonCountry, nameTokens, scriptOf, editDistance, confusionOnly, SPEC, COMPARE_ORDER, ROW_DEFS,
+    _debug: { labelHits, isLabelText, cellFor }
+  };
+})(typeof globalThis === "object" ? globalThis : window);
+                                        
