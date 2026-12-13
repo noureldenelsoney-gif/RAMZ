@@ -1,6 +1,6 @@
 "use strict";
 const prefix = "ramz-offline-" + new URL(self.registration.scope).pathname + "-";
-const version = prefix + "20261213-10";
+const version = prefix + "20261213-11";
 const url = (path) => new URL(path, self.registration.scope).href;
 const assets = [
   "./", "index.html", "style.css?v=10", "engine.js?v=10", "viz.js?v=10",

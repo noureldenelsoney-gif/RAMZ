@@ -136,7 +136,17 @@
     }
     ocrPoints = Math.min(8, ocrPoints);
 
-    const score = Math.max(0, Math.min(100, Math.round(base + vizPoints + visualPoints + ocrPoints)));
+    let score = Math.max(0, Math.min(100, Math.round(base + vizPoints + visualPoints + ocrPoints)));
+
+    // A reliable printed-vs-MRZ mismatch means at least "suspicious": the
+    // score starts at 40 and grows with the number / severity of mismatches.
+    if (warnings.some((w) => w.layer === "viz" && w.code.startsWith("mismatch."))) {
+      const floor = Math.min(69, Math.round(40 + vizPoints));
+      if (score < floor) {
+        vizPoints = Math.round((vizPoints + floor - score) * 10) / 10;
+        score = floor;
+      }
+    }
     const mrzFails = (report?.checks || []).filter((c) => c.status === "fail").length;
     const mrzReads = (report?.checks || []).filter((c) => c.status === "read_error").length;
 
