@@ -18,18 +18,31 @@ uploaded or stored.
 - Handles read errors without turning uncertainty into a fraud verdict.
 
 ### Printed data page (VIZ)
-- Extracts full name, passport number, nationality, date of birth, sex, issue
-  date, expiry date and place of birth when the printed labels are readable.
+- Extracts full name (and surname / given names separately), passport number,
+  personal number, document type, issuing country, nationality, date of birth,
+  sex, issue date, expiry date, place of birth, place of issue and issuing
+  authority when the printed labels are readable. Labels may sit above, beside
+  or inline with their values.
 - Supports several label languages (English, Arabic, French, Spanish, German).
 - Normalises dates (including month names), nationality names/codes, sex codes
   and spacing before comparing.
 - Compares field by field with the MRZ, including OCR confusions (`O/0`, `I/1`,
   `S/5`, `B/8`, `Z/2`, `G/6`, …).
-- Uses multi-pass OCR (sparse text + general layout) and keeps the most complete
-  reading when passes disagree only by truncation.
-- Shows per-field OCR confidence and a clear status:
+- Uses multi-pass OCR (raw, contrast-normalised, general layout, deskewed,
+  local-threshold; extra passes run only while a core field is missing) and
+  keeps the most complete reading when passes disagree only by truncation.
+- The MRZ is decoded field by field (document type, issuing state, names,
+  passport no., nationality, dates, sex, personal no.) and every field that
+  exists on either side gets a row: field, source (printed + MRZ / printed only /
+  MRZ only), printed value, MRZ value, OCR confidence and status.
+- Confidence is the measured OCR value; if none was measured it shows "—", never
+  a made-up number. Statuses:
   - **match** (green), **mismatch** (red), **manual review** (amber),
-    **not detected** (grey).
+    **not available** (grey: not read, empty in the MRZ, or printed-only).
+- A difference is red only when the OCR reading is reliable. Look-alike glyphs
+  (0/O, 1/I, 8/B …) or a single digit/letter off at middling confidence stay
+  amber; very confident readings of a different value are red. If the MRZ itself
+  failed its checks, differences are amber, not red.
 
 ### Visual verification
 Measured locally on the uploaded image with canvas analysis:
@@ -52,6 +65,12 @@ Measured locally on the uploaded image with canvas analysis:
 To avoid double-counting, a VIZ mismatch on a field that the MRZ already failed
 is heavily discounted. Every added point has a bilingual explanation. Score
 bands: `clean < 15`, `notice 15–39`, `suspicious 40–69`, `high 70+`.
+
+### Navigation
+- Collapsible sidebar (desktop): icons-only rail with tooltips, state remembered
+  in `localStorage` (`ramz-sidebar`) and restored before first paint. Phones and
+  tablets get an off-canvas drawer (backdrop, Esc, focus handling). A solid
+  selection pill slides between sections; reduced-motion is respected.
 
 ### Reports, history and PWA
 - Forensic report with score breakdown, per-field comparison, visual signals,
@@ -120,9 +139,14 @@ grey = not detected. A warning is always a reason to look closer, not a verdict.
 
 ```powershell
 node tests/test-engine.cjs
+node tests/test-viz.cjs
 ```
 
-Covers the official ICAO specimen, 1,000 valid synthetic passports, every tamper
+`test-viz.cjs` covers printed-field extraction in three layouts, MRZ decoding,
+date/name/country normalisation, tampered printed fields (detected), OCR-noise
+cases (not called mismatches) and the never-invent-data rules.
+
+`test-engine.cjs` covers the official ICAO specimen, 1,000 valid synthetic passports, every tamper
 class, check-digit failures, OCR read-error handling and Egypt passport-number
 format rules.
 
@@ -137,7 +161,7 @@ mobile width and offline mode.
 | --- | --- |
 | `engine.js` | MRZ / ICAO validation and base scoring engine (unchanged). |
 | `ocr.js` | Local Tesseract pipeline: multi-pass MRZ reading, VIZ passes. |
-| `viz.js` | Printed-field extraction, normalisation and MRZ comparison. |
+| `viz.js` | Printed-field extraction, MRZ decoding, normalisation and comparison. |
 | `visual.js` | Canvas image forensics and OCR layout signals. |
 | `risk.js` | Combined score, caps, dedupe and explained warnings. |
 | `i18n.js` | Presentation-only Arabic/English strings and report localisation. |
@@ -146,3 +170,4 @@ mobile width and offline mode.
 | `pwa.js`, `sw.js`, `manifest.webmanifest` | Install and offline support. |
 | `eval_results.json` | Synthetic benchmark shown on the Method view. |
 | `tests/test-engine.cjs` | Engine regression checks. |
+| `tests/test-viz.cjs` | Printed-field extraction and comparison checks. |

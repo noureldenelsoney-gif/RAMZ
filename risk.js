@@ -25,7 +25,10 @@
     surname: ["LG_NAME"],
     given_names: ["LG_NAME"],
     nationality: ["LG_NATIONALITY", "LG_ISSUER_NAT"],
-    sex: ["LG_SEX"]
+    sex: ["LG_SEX"],
+    personal_no: ["CD_PERSONAL"],
+    issuer: ["LG_ISSUER", "LG_ISSUER_NAT"],
+    doc_type: ["FMT_DOCTYPE"]
   };
 
   const VIZ_BASE = { high: 14, medium: 9, low: 5 };
@@ -52,6 +55,9 @@
 
     for (const row of vizRows || []) {
       if (!row || row.status === "match" || row.status === "unread" || row.status === "info") continue;
+      // Surname / given-name rows only split the full-name row; counting both
+      // would charge one printed difference twice.
+      if (row.detail) continue;
       const related = RELATED[row.key] || [];
       const overlaps = related.some((id) => failed.has(id));
       let points = 0;
@@ -108,7 +114,7 @@
 
     let ocrPoints = 0;
     const lowConf = Array.isArray(ctx.lowConf) ? ctx.lowConf.length : 0;
-    const lowViz = (vizRows || []).filter((r) => r.detected && r.confidence != null && r.confidence < 50).length;
+    const lowViz = (vizRows || []).filter((r) => !r.detail && r.detected && r.confidence != null && r.confidence < 50).length;
     if (ctx.source === "image") {
       if (ctx.unclear) {
         ocrPoints += 4;
@@ -136,7 +142,7 @@
 
     const layers = {
       mrz: { points: base, fails: mrzFails, reads: mrzReads },
-      viz: { points: vizPoints, mismatches: (vizRows || []).filter((r) => r.status === "mismatch").length, deduped },
+      viz: { points: vizPoints, mismatches: (vizRows || []).filter((r) => !r.detail && r.status === "mismatch").length, deduped },
       visual: { points: visualPoints, signals: (visual?.signals || []).filter((s) => s.type === "manipulation").length },
       ocr: { points: ocrPoints, low: lowConf, lowViz }
     };

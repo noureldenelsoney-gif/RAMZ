@@ -916,6 +916,62 @@
     "viz.legend.info": "معلومة"
   });
 
+  // Complete comparison table, sidebar controls.
+  Object.assign(dict.en, {
+    "status.vizN": "Reading printed fields… (pass {n})",
+    "fields.doc_type": "Document type",
+    "fields.place_of_issue": "Place of issue",
+    "fields.authority": "Issuing authority",
+    "report.viz.source": "Source",
+    "report.viz.notDetected": "Not detected",
+    "report.viz.notInMrz": "Not in MRZ",
+    "report.viz.mrzEmpty": "Empty in MRZ",
+    "report.viz.noConfidence": "No OCR confidence is available for this field",
+    "report.viz.confNote": "OCR confidence is the lowest per-word confidence the OCR engine measured for the printed value; “—” means nothing was read. Gray rows are not mismatches: they are fields that were not read, are empty in the MRZ, or are printed-only fields with no MRZ equivalent.",
+    "viz.src.both": "Printed + MRZ",
+    "viz.src.viz": "Printed only",
+    "viz.src.mrz": "MRZ only",
+    "viz.src.none": "—",
+    "report.vizStatus.unread": "Not available",
+    "report.vizStatus.info": "Not available",
+    "report.vizReason.notDetected": "Not detected on the printed page.",
+    "report.vizReason.noMrz": "Printed-only field: it has no MRZ equivalent.",
+    "report.vizReason.absent": "Not present on the printed page or in the MRZ.",
+    "report.vizReason.mrzEmpty": "The MRZ field is empty, so there is nothing to compare.",
+    "viz.legend.review": "Manual review",
+    "viz.legend.unread": "Not available",
+    "nav.collapse": "Collapse sidebar",
+    "nav.expand": "Expand sidebar",
+    "nav.close": "Close menu"
+  });
+  Object.assign(dict.ar, {
+    "status.vizN": "بقرا البيانات المطبوعة… (قراية {n})",
+    "fields.doc_type": "نوع الوثيقة",
+    "fields.place_of_issue": "مكان الإصدار",
+    "fields.authority": "جهة الإصدار",
+    "report.viz.source": "المصدر",
+    "report.viz.notDetected": "غير مقروء",
+    "report.viz.notInMrz": "غير موجود في MRZ",
+    "report.viz.mrzEmpty": "فارغ في MRZ",
+    "report.viz.noConfidence": "لا توجد نسبة ثقة OCR لهذا الحقل",
+    "report.viz.confNote": "ثقة OCR هي أقل ثقة للكلمات قاسها محرك القراءة للقيمة المطبوعة؛ «—» معناها إن مفيش قراءة. الصفوف الرمادية مش اختلاف: هي حقول ماتقرتش، أو فاضية في الـ MRZ، أو حقول مطبوعة بس ملهاش مقابل في الـ MRZ.",
+    "viz.src.both": "مطبوع + MRZ",
+    "viz.src.viz": "مطبوع فقط",
+    "viz.src.mrz": "MRZ فقط",
+    "viz.src.none": "—",
+    "report.vizStatus.unread": "غير متاح",
+    "report.vizStatus.info": "غير متاح",
+    "report.vizReason.notDetected": "ماتقراش على الصفحة المطبوعة.",
+    "report.vizReason.noMrz": "حقل مطبوع فقط: مالوش مقابل في الـ MRZ.",
+    "report.vizReason.absent": "مش موجود على الصفحة المطبوعة ولا في الـ MRZ.",
+    "report.vizReason.mrzEmpty": "الحقل فاضي في الـ MRZ، فمفيش حاجة تتقارن.",
+    "viz.legend.review": "مراجعة يدوية",
+    "viz.legend.unread": "غير متاح",
+    "nav.collapse": "طيّ القائمة",
+    "nav.expand": "توسيع القائمة",
+    "nav.close": "إغلاق القائمة"
+  });
+
   const COUNTRY_EN = {
     EGY: "Egypt", SAU: "Saudi Arabia", ARE: "United Arab Emirates", JOR: "Jordan", KWT: "Kuwait",
     QAT: "Qatar", BHR: "Bahrain", OMN: "Oman", SDN: "Sudan", LBY: "Libya", TUN: "Tunisia",

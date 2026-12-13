@@ -279,7 +279,14 @@
     return { line1: j(A), line2: j(B), lowConf: unclear ? [] : low, unclear, tries: found.length };
   }
 
-  async function readVIZ(img, band, language = "eng") {
+  // Printed-page (VIZ) reading. Passport pages are photographed in poor light,
+  // at an angle, over guilloche backgrounds, so one OCR pass is rarely enough.
+  // Several differently prepared copies of the page are read and the field
+  // extractor keeps the most complete, best-supported value for each field.
+  // Extra passes run only while a core field is still missing, so a clean scan
+  // finishes quickly.
+  const VIZ_CORE = ["full_name", "passport_no", "dob", "expiry", "nationality", "sex"];
+  async function readVIZ(img, band, language = "eng", onStatus = () => {}) {
     const allowed = ["eng", "ara", "fra", "spa", "deu"];
     const chosen = allowed.includes(language) ? language : "eng";
     if (!vizWorker || vizLanguage !== chosen) {
@@ -301,27 +308,44 @@
     if (!(ratio > 0.15)) ratio = 1;
     const results = [];
     let layout = null;
+    let pass = 0;
     const targetWidth = (px) => Math.min(px, Math.max(1200, width * 3));
-    for (const pixels of [1600, 2200]) {
-      await w.setParameters({ tessedit_pageseg_mode: "11" });
-      const image = toCanvas(img, 0, ratio, targetWidth(pixels));
-      const { data } = await w.recognize(image, {}, { blocks: true, text: true });
+    const run = async (canvas, psm, keepLayout) => {
+      onStatus(++pass);
+      await w.setParameters({ tessedit_pageseg_mode: psm });
+      const { data } = await w.recognize(canvas, {}, { blocks: true, text: true });
       results.push(KashefVIZ.extract(data));
-      layout = data;
+      if (keepLayout) layout = data;
+    };
+    const missing = () => {
+      const merged = KashefVIZ.combine(results);
+      return VIZ_CORE.filter((key) => !merged?.[key]?.raw || merged[key].conflict);
+    };
+    // 1-2: the page as photographed, two scales (the layout of the last one
+    // feeds the visual-forensics geometry checks, as before).
+    await run(toCanvas(img, 0, ratio, targetWidth(1600)), "11", false);
+    await run(toCanvas(img, 0, ratio, targetWidth(2200)), "11", true);
+    // 3: contrast-normalised copy: rescues dim, washed-out or glare-lit pages.
+    await run(stretch(toCanvas(img, 0, ratio, targetWidth(2200))), "11", false);
+    // Extra passes only while a core field is still missing or contested.
+    if (missing().length) {
+      // 4: general layout analysis; sparse mode can drop whole columns on
+      // skewed phone photos.
+      await run(stretch(toCanvas(img, 0, ratio, targetWidth(2200))), "6", false);
     }
-    // Sparse-text mode (11) is best for normal passport pages, but heavily
-    // skewed or phone-photographed pages can lose whole columns. If the core
-    // fields are still missing, try the general layout mode (6) as well.
-    let merged = KashefVIZ.combine(results);
-    const core = ["full_name", "passport_no", "dob", "expiry", "nationality"];
-    if (core.filter((key) => merged?.[key]?.raw).length < 3) {
-      await w.setParameters({ tessedit_pageseg_mode: "6" });
-      const image = toCanvas(img, 0, ratio, targetWidth(2200));
-      const { data } = await w.recognize(image, {}, { blocks: true, text: true });
-      results.push(KashefVIZ.extract(data));
-      merged = KashefVIZ.combine(results);
+    if (missing().length) {
+      // 5: leveled page. The MRZ band's measured tilt is the page's tilt.
+      const tilt = band && Number.isFinite(band.ang) ? band.ang : 0;
+      if (Math.abs(tilt) > (0.5 * Math.PI) / 180) {
+        const rect = { x: 0, y: 0, w: width, h: Math.round(height * ratio) };
+        await run(stretch(cropRot(img, rect, tilt, targetWidth(2200))), "11", false);
+      }
     }
-    return { fields: merged, layout };
+    if (missing().length) {
+      // 6: local-threshold black and white: removes guilloche and uneven light.
+      await run(adaptive(toCanvas(img, 0, ratio, targetWidth(2200))), "11", false);
+    }
+    return { fields: KashefVIZ.combine(results), layout, passes: pass };
   }
   G.MRZOCR = { read, readVIZ, getWorker, _locate: locate, _crop: cropRot };
 })(window);

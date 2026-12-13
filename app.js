@@ -20,6 +20,7 @@ const VIEWS = ["dashboard", "scan", "manual", "visual", "report", "history", "me
 const HISTORY_KEY = "ramz-history";
 const PREFS_KEY = "ramz-settings";
 const HISTORY_LIMIT = 50;
+const SIDEBAR_KEY = "ramz-sidebar";
 
 const state = {
   view: "dashboard",
@@ -83,6 +84,7 @@ function onLangChange() {
   renderImageInfo();
   refreshVizSelects();
   renderCurrentView();
+  syncSidebarLabels();
   window.dispatchEvent(new CustomEvent("ramz-lang"));
 }
 $$("[data-lang]").forEach((b) => b.addEventListener("click", () => {
@@ -121,6 +123,7 @@ function setView(name, opts) {
     n.setAttribute("aria-current", on ? "page" : "false");
   }
   closeSidebar();
+  moveNavIndicator();
   const o = opts || {};
   if (o.hash !== false) {
     hashLock = true;
@@ -146,7 +149,7 @@ document.addEventListener("click", (e) => {
   const go = e.target.closest("[data-go]");
   if (go) { e.preventDefault(); setView(go.dataset.go); return; }
   const act = e.target.closest("[data-action]");
-  if (act) handleAction(act).catch(() => toast("toast.failed", true));
+  if (act) Promise.resolve(handleAction(act)).catch(() => toast("toast.failed", true));
 });
 
 function handleAction(el) {
@@ -168,20 +171,88 @@ function handleAction(el) {
   if (action === "go-report") { setView("report"); return; }
 }
 
-$("#menu-toggle")?.addEventListener("click", () => {
-  const open = !$("#sidebar").classList.contains("open");
-  $("#sidebar").classList.toggle("open", open);
-  $("#scrim").hidden = !open;
-  $("#menu-toggle").setAttribute("aria-expanded", open ? "true" : "false");
-});
-function closeSidebar() {
-  $("#sidebar")?.classList.remove("open");
+// ------------------------------------------------------------------ sidebar
+// Desktop: collapsible rail whose state is remembered. Phones/tablets: the same
+// element is an off-canvas drawer opened from the header button.
+const sideMQ = window.matchMedia("(max-width: 1024px)");
+let sidebarCollapsed = document.documentElement.classList.contains("side-collapsed");
+
+function applySidebarState(collapsed, persist = true) {
+  sidebarCollapsed = !!collapsed;
+  document.documentElement.classList.toggle("side-collapsed", sidebarCollapsed);
+  if (persist) {
+    try { localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? "collapsed" : "expanded"); } catch (_) {}
+  }
+  syncSidebarLabels();
+}
+function syncSidebarLabels() {
+  const btn = $("#side-toggle");
+  const bar = $("#sidebar");
+  if (!btn || !bar) return;
+  const mobile = sideMQ.matches;
+  const open = bar.classList.contains("open");
+  const label = mobile ? t("nav.close") : t(sidebarCollapsed ? "nav.expand" : "nav.collapse");
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
+  btn.setAttribute("aria-expanded", String(mobile ? open : !sidebarCollapsed));
+  for (const n of $$(".nav-item")) {
+    const text = (n.querySelector("span")?.textContent || "").trim();
+    // Labels are hidden in the collapsed rail, so show them as tooltips.
+    if (!mobile && sidebarCollapsed && text) n.title = text;
+    else n.removeAttribute("title");
+  }
+}
+// The selection pill sits at row index * row height; no measuring needed.
+function moveNavIndicator() {
+  const nav = $(".side-nav");
+  if (!nav) return;
+  const i = $$(".nav-item").findIndex((n) => n.classList.contains("active"));
+  if (i < 0) return;
+  nav.style.setProperty("--nav-i", String(i));
+  nav.classList.add("has-active");
+}
+function openSidebar() {
+  const bar = $("#sidebar");
+  if (!bar) return;
+  bar.classList.add("open");
+  if ($("#scrim")) $("#scrim").hidden = false;
+  $("#menu-toggle")?.setAttribute("aria-expanded", "true");
+  document.body.classList.add("nav-open");
+  syncSidebarLabels();
+  setTimeout(() => ($(".nav-item.active") || $(".nav-item"))?.focus({ preventScroll: true }), 40);
+}
+function closeSidebar(returnFocus) {
+  const bar = $("#sidebar");
+  const wasOpen = !!bar?.classList.contains("open");
+  bar?.classList.remove("open");
   if ($("#scrim")) $("#scrim").hidden = true;
   $("#menu-toggle")?.setAttribute("aria-expanded", "false");
+  document.body.classList.remove("nav-open");
+  syncSidebarLabels();
+  if (returnFocus === true && wasOpen) $("#menu-toggle")?.focus({ preventScroll: true });
 }
-$("#scrim")?.addEventListener("click", closeSidebar);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSidebar(); });
-window.addEventListener("resize", () => { if (window.innerWidth > 1024) closeSidebar(); });
+$("#menu-toggle")?.addEventListener("click", () => {
+  if ($("#sidebar").classList.contains("open")) closeSidebar(true); else openSidebar();
+});
+$("#side-toggle")?.addEventListener("click", () => {
+  if (sideMQ.matches) closeSidebar(true);
+  else applySidebarState(!sidebarCollapsed);
+});
+$("#scrim")?.addEventListener("click", () => closeSidebar(true));
+document.addEventListener("keydown", (e) => {
+  const bar = $("#sidebar");
+  if (!bar?.classList.contains("open")) return;
+  if (e.key === "Escape") { closeSidebar(true); return; }
+  if (e.key !== "Tab") return;
+  // keep keyboard focus inside the open drawer
+  const items = $$("button", bar).filter((b) => b.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+const onSideMQ = () => { if (!sideMQ.matches) closeSidebar(); syncSidebarLabels(); };
+if (sideMQ.addEventListener) sideMQ.addEventListener("change", onSideMQ); else sideMQ.addListener(onSideMQ);
 
 window.addEventListener("hashchange", () => {
   if (hashLock) return;
@@ -400,10 +471,14 @@ function scoreOfCurrent() {
 // The engine summary only describes MRZ checks. When printed-data or visual
 // findings are present the headline must reflect the combined verdict too,
 // otherwise a 28-point result could read "all checks passed".
+// The surname / given-name rows only break the full name into parts; the full
+// name row already carries their verdict, so they are not counted twice.
+const vizScored = (rows) => (rows || []).filter((r) => !r.detail);
+
 function combinedSummary(report, vizRows, visual) {
   if (!report) return "";
   const base = isRtl() ? report.summary : RAMZi18n.summary(report);
-  const viz = vizRows || [];
+  const viz = vizScored(vizRows);
   const mismatches = viz.filter((r) => r.status === "mismatch").length;
   const reviews = viz.filter((r) => r.status === "review" && !["low", "ocr", "near", "script", "mrzUncertain"].includes(r.reason)).length;
   const visualN = (visual?.signals || []).filter((s) => s.type === "manipulation").length;
@@ -425,7 +500,7 @@ function renderDashboard() {
     if (state.report && !state.unread) {
       const score = scoreOfCurrent();
       const level = levelOfCurrent();
-      const vizMis = (state.viz || []).filter((r) => r.status === "mismatch").length;
+      const vizMis = vizScored(state.viz).filter((r) => r.status === "mismatch").length;
       const visualN = (state.visual?.signals || []).filter((s) => s.type === "manipulation").length;
       hero.innerHTML = `
         <div class="verdict-hero lv-${esc(level)}">
@@ -662,7 +737,9 @@ async function handleFile(file) {
     setStatus("status.viz");
     let readings = { fields: {}, layout: null };
     try {
-      readings = await MRZOCR.readVIZ(img, r.vizBand, prefs.vizLang);
+      readings = await MRZOCR.readVIZ(img, r.vizBand, prefs.vizLang, (n) => {
+        if (job === state.imageJob) setStatus({ key: "status.vizN", params: { n } });
+      });
     } catch (_) { readings = { fields: {}, layout: null }; }
     if (job !== state.imageJob) return;
     state.readings = readings;
@@ -769,7 +846,8 @@ async function runCheck() {
         {
           uncertainMRZ: state.vizUncertain || !!state.lowConf?.length ||
             report.checks.some((c) => c.id.startsWith("CD_") && c.status !== "pass"),
-          sexCode: (report.lines[1] || "")[20] || ""
+          sexCode: (report.lines[1] || "")[20] || "",
+          lines: report.lines
         }
       );
       report.viz_comparison = viz;
@@ -828,6 +906,7 @@ function fieldRows(r) {
     ["fields.given_names", f.given_names || NA],
     ["fields.full_name", [f.given_names, f.surname].filter(Boolean).join(" ") || NA],
     ["fields.passport_no", f.passport_no || NA],
+    ["fields.doc_type", (r.lines?.[0] || "")[0] && r.lines[0][0] !== "<" ? r.lines[0][0] + ((r.lines[0][1] && r.lines[0][1] !== "<") ? r.lines[0][1] : "") : NA],
     ["fields.nationality", nationality || NA],
     ["fields.issuer", f.issuer || NA],
     ["fields.dob", f.dob || NA],
@@ -911,30 +990,60 @@ function observationList() {
     </li>`).join("")}</ul>`;
 }
 
+// Older saved snapshots carry fewer properties per row; fill the gaps from
+// what they do have, never with made-up values.
+function vizRowView(x) {
+  const mrzAvailable = x.mrzAvailable !== false;
+  const detected = x.detected != null ? !!x.detected : !!x.viz;
+  const mrzPresent = x.mrzPresent != null ? !!x.mrzPresent : !!(x.mrz && mrzAvailable);
+  let source = x.source;
+  if (!source) source = detected && mrzAvailable && mrzPresent ? "both" : detected ? "viz" : mrzPresent ? "mrz" : "none";
+  return { ...x, mrzAvailable, detected, mrzPresent, source };
+}
+// Gray covers both "nothing was read" and "no MRZ counterpart"; the source
+// badge and the reason line say which of the two it is.
+const vizStatusClass = (status) => (status === "info" ? "unread" : status);
+const vizStatusLabel = (status) => t("report.vizStatus." + (status === "info" ? "unread" : status));
+
 function vizTableHtml(rows) {
   if (!rows || !rows.length) return "";
-  return `<div class="table-wrap"><table class="viz-table">
-    <thead><tr>
-      <th>${esc(t("report.viz.field"))}</th>
-      <th>${esc(t("report.viz.printed"))}</th>
-      <th>${esc(t("report.viz.mrz"))}</th>
-      <th>${esc(t("report.vizConfidence"))}</th>
-      <th>${esc(t("report.viz.comparison"))}</th>
-    </tr></thead>
-    <tbody>${rows.map((x) => {
-      const conf = x.confidence == null ? null : Math.round(x.confidence);
-      const confCls = conf == null ? "" : conf < 50 ? "vlow" : conf < 70 ? "low" : "";
-      const reason = t("report.vizReason." + x.reason);
-      return `<tr class="row-${esc(x.status)}">
-        <th>${esc(fieldLabel(x.key))}</th>
-        <td class="cell-printed" dir="auto">${esc(x.viz || NA)}${x.derivedFromParts ? ` <small class="muted">${esc(t("report.viz.fromFull"))}</small>` : ""}</td>
-        <td class="cell-mrz" dir="auto">${esc(x.mrz || NA)}</td>
-        <td class="cell-conf">${conf == null ? `<span class="muted">${NA}</span>` : `<span class="conf-bar ${confCls}"><i style="width:${conf}%"></i></span>${conf}%`}</td>
-        <td><span class="badge ${esc(x.status)}">${esc(t("report.vizStatus." + x.status))}</span><span class="reason">${esc(reason)}</span></td>
+  const views = rows.map(vizRowView);
+  const head = [
+    ["report.viz.field"], ["report.viz.source"], ["report.viz.printed"], ["report.viz.mrz"],
+    ["report.vizConfidence"], ["report.viz.comparison"]
+  ].map(([k]) => `<th scope="col">${esc(t(k))}</th>`).join("");
+  const label = (k) => esc(t(k));
+  const body = views.map((x) => {
+    const conf = x.confidence == null ? null : Math.round(x.confidence);
+    const confCls = conf == null ? "" : conf < 50 ? "vlow" : conf < 70 ? "low" : "";
+    const reason = t("report.vizReason." + x.reason);
+    const printed = x.detected
+      ? `${esc(x.viz)}${x.vizNormalized ? ` <small class="norm" dir="ltr">→ ${esc(x.vizNormalized)}</small>` : ""}${x.derivedFromParts ? ` <small class="muted">${esc(t("report.viz.fromFull"))}</small>` : ""}`
+      : `<span class="muted na">${esc(t("report.viz.notDetected"))}</span>`;
+    const mrz = !x.mrzAvailable
+      ? `<span class="muted na">${esc(t("report.viz.notInMrz"))}</span>`
+      : x.mrzPresent ? esc(x.mrz) : `<span class="muted na">${esc(t("report.viz.mrzEmpty"))}</span>`;
+    const confCell = conf == null
+      ? `<span class="muted" title="${esc(t("report.viz.noConfidence"))}">${NA}</span>`
+      : `<span class="conf-bar ${confCls}"><i style="width:${conf}%"></i></span>${conf}%`;
+    const src = x.source;
+    return `<tr class="row-${esc(vizStatusClass(x.status))}${x.detail ? " row-detail" : ""}">
+        <th scope="row" data-label="${label("report.viz.field")}">${x.detail ? `<span class="indent">${esc(fieldLabel(x.key))}</span>` : esc(fieldLabel(x.key))}</th>
+        <td data-label="${label("report.viz.source")}"><span class="src src-${esc(src)}">${esc(t("viz.src." + src))}</span></td>
+        <td class="cell-printed" data-label="${label("report.viz.printed")}" dir="auto">${printed}</td>
+        <td class="cell-mrz" data-label="${label("report.viz.mrz")}" dir="auto">${mrz}</td>
+        <td class="cell-conf" data-label="${label("report.vizConfidence")}">${confCell}</td>
+        <td data-label="${label("report.viz.comparison")}"><span class="badge ${esc(vizStatusClass(x.status))}">${esc(vizStatusLabel(x.status))}</span><span class="reason">${esc(reason)}</span></td>
       </tr>`;
-    }).join("")}</tbody>
+  }).join("");
+  const legend = [["match", "match"], ["mismatch", "mismatch"], ["review", "review"], ["unread", "unread"]]
+    .map(([cls, k]) => `<span><i class="lg lg-${cls}"></i>${esc(t("viz.legend." + k))}</span>`).join("");
+  return `<div class="table-wrap"><table class="viz-table">
+    <thead><tr>${head}</tr></thead>
+    <tbody>${body}</tbody>
   </table></div>
-  <div class="legend">${["match", "mismatch", "review", "unread", "info"].map((k) => `<span><i style="background:${k === "match" ? "var(--green)" : k === "mismatch" ? "var(--red)" : k === "review" ? "var(--amber)" : k === "info" ? "var(--teal-700)" : "var(--sage)"}"></i>${esc(t("viz.legend." + k))}</span>`).join("")}</div>`;
+  <div class="legend">${legend}</div>
+  <p class="muted small viz-note">${esc(t("report.viz.confNote"))}</p>`;
 }
 
 // ------------------------------------------------------------------ report view
@@ -984,8 +1093,10 @@ function renderReport() {
     ["ocr", layers.ocr.points, t("risk.layerDesc.ocr")]
   ];
   const vizRows = state.viz || [];
-  const mismatches = vizRows.filter((x) => x.status === "mismatch").length;
-  const reviews = vizRows.filter((x) => x.status === "review").length;
+  const vizCounted = vizScored(vizRows);
+  const mismatches = vizCounted.filter((x) => x.status === "mismatch").length;
+  const reviews = vizCounted.filter((x) => x.status === "review").length;
+  const compared = vizCounted.filter((x) => x.status === "match" || x.status === "mismatch" || x.status === "review").length;
   const visualSignals = (state.visual?.signals || []).filter((s) => s.type === "manipulation");
 
   box.innerHTML = `
@@ -1027,7 +1138,7 @@ function renderReport() {
 
   ${vizRows.length ? `<div class="card">
     <div class="card-head"><h2>${esc(t("report.vizTitle"))}</h2>
-      <span class="badge ${mismatches ? "mismatch" : reviews ? "review" : "match"}">${esc(mismatches ? t("report.vizStatus.mismatch") : reviews ? t("report.vizStatus.review") : t("report.vizStatus.match"))}</span>
+      <span class="badge ${mismatches ? "mismatch" : reviews ? "review" : compared ? "match" : "unread"}">${esc(mismatches ? t("report.vizStatus.mismatch") : reviews ? t("report.vizStatus.review") : compared ? t("report.vizStatus.match") : t("report.vizStatus.unread"))}</span>
     </div>
     <p class="muted small">${esc(t("report.vizDesc"))}</p>
     ${vizTableHtml(vizRows)}
@@ -1273,8 +1384,10 @@ $("#settings-clear-all")?.addEventListener("click", async () => {
     localStorage.removeItem(HISTORY_KEY);
     localStorage.removeItem(PREFS_KEY);
     localStorage.removeItem("ramz-lang");
+    localStorage.removeItem(SIDEBAR_KEY);
   } catch (_) {}
   prefs.vizLang = "eng";
+  applySidebarState(false, false);
   state.savedId = null;
   RAMZi18n.setLang("ar");
   onLangChange();
@@ -1313,15 +1426,19 @@ function exportObject(snapshot) {
     risk: risk || null,
     fields: report.fields,
     fields_display: Object.fromEntries(fieldRows(report).map(([k, v]) => [t(k), v])),
-    viz_comparison: viz.map((x) => ({
+    viz_comparison: viz.map(vizRowView).map((x) => ({
       key: x.key,
       field: t("fields." + x.key),
+      source: x.source,
       printed: x.viz,
-      mrz: x.mrz,
+      printed_normalized: x.vizNormalized || null,
+      mrz: x.mrzAvailable ? (x.mrz || null) : null,
       status: x.status,
+      status_display: vizStatusLabel(x.status),
       reason: x.reason,
       confidence: x.confidence,
-      severity: x.severity
+      severity: x.severity,
+      detail_of_full_name: !!x.detail
     })),
     visual: visual || null,
     checks: report.checks.map((c) => ({ ...c, message_display: RAMZi18n.checkMessage(c, report) })),
@@ -1362,9 +1479,9 @@ function buildHTMLReport(snapshot) {
   const dir = isRtl() ? "rtl" : "ltr";
   const color = { clean: "#27864A", notice: "#D99A32", suspicious: "#C74646", high: "#C74646" }[level] || "#123D3A";
   const vizRows = (out.viz_comparison || []).map((x) => `<tr>
-    <th>${esc(x.field)}</th><td>${esc(x.printed || NA)}</td><td>${esc(x.mrz || NA)}</td>
-    <td>${x.confidence == null ? NA : esc(x.confidence) + "%"}</td>
-    <td>${esc(t("report.vizStatus." + x.status))}</td>
+    <th>${esc(x.field)}</th><td>${esc(t("viz.src." + x.source))}</td><td>${esc(x.printed || NA)}</td><td>${esc(x.mrz || NA)}</td>
+    <td>${x.confidence == null ? NA : esc(Math.round(x.confidence)) + "%"}</td>
+    <td>${esc(x.status_display || t("report.vizStatus." + x.status))}</td>
   </tr>`).join("");
   const checks = r.checks.map((c) => `<tr><td>${esc(c.id)}</td><td>${esc(RAMZi18n.checkMessage(c, r))}</td><td>${esc(c.status)}</td></tr>`).join("");
   const fields = out.fields_display ? Object.entries(out.fields_display).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join("") : "";
@@ -1405,7 +1522,7 @@ function buildHTMLReport(snapshot) {
   </div>
   <h2>${esc(t("report.obsTitle"))}</h2>
   <ul>${observations || `<li>${esc(t("risk.noObservations"))}</li>`}</ul>
-  ${vizRows ? `<h2>${esc(t("report.vizTitle"))}</h2><table><thead><tr><th>${esc(t("report.viz.field"))}</th><th>${esc(t("report.viz.printed"))}</th><th>${esc(t("report.viz.mrz"))}</th><th>${esc(t("report.vizConfidence"))}</th><th>${esc(t("report.viz.comparison"))}</th></tr></thead><tbody>${vizRows}</tbody></table>` : ""}
+  ${vizRows ? `<h2>${esc(t("report.vizTitle"))}</h2><table><thead><tr><th>${esc(t("report.viz.field"))}</th><th>${esc(t("report.viz.source"))}</th><th>${esc(t("report.viz.printed"))}</th><th>${esc(t("report.viz.mrz"))}</th><th>${esc(t("report.vizConfidence"))}</th><th>${esc(t("report.viz.comparison"))}</th></tr></thead><tbody>${vizRows}</tbody></table>` : ""}
   ${visual}
   <h2>${esc(t("report.fieldsTitle"))}</h2>
   <table><tbody>${fields}</tbody></table>
@@ -1472,4 +1589,8 @@ function renderStats() {
   }
   renderCurrentView();
   renderSettings();
+  moveNavIndicator();
+  syncSidebarLabels();
+  // enable the sliding animation only after the first position is set
+  requestAnimationFrame(() => requestAnimationFrame(() => $(".side-nav")?.classList.add("ready")));
 })();
